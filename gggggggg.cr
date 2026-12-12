@@ -434,6 +434,32 @@ class Cpu
     should_jump ? pop : @reg.pc&+1
   end
 
+  def srl(target : ArithmeticTarget) : Nil
+    case target
+    when ArithmeticTarget::A
+      @reg.flag_half_carry = @reg.a & 1
+      @reg.a >> 1
+    when ArithmeticTarget::B # --- opcode CB 38 
+      @reg.flag_half_carry = @reg.b & 1
+      @reg.b >> 1
+    when ArithmeticTarget::C
+      @reg.flag_half_carry = @reg.c & 1
+      @reg.c >> 1
+    when ArithmeticTarget::D
+      @reg.flag_half_carry = @reg.d & 1
+      @reg.d >> 1
+    when ArithmeticTarget::E
+      @reg.flag_half_carry = @reg.e & 1
+      @reg.e >> 1
+    when ArithmeticTarget::H
+      @reg.flag_half_carry = @reg.h & 1
+      @reg.h >> 1
+    when ArithmeticTarget::L
+      @reg.flag_half_carry = @reg.l & 1
+      @reg.l >> 1
+    end
+  end
+
 end
 
 
