@@ -34,4 +34,27 @@ struct Registers
 end
 
 struct MemoryBus
+  getter memory : Bytes = Bytes.new(0x20, 0xFF_u8)
+  def fetch(addr : UInt16) : UInt8
+    memory.fetch(addr) { raise IndexError.new }
+    memory[addr]
+  end
+  def write(addr : UInt16, val : UInt8)
+    check_index_out_of_bounds (addr) { raise IndexError.new}
+    memory[addr] = val
+  end
+
+  # crystal/src/indexable.cr 997行からコピペ
+  private def check_index_out_of_bounds(index, &)
+    size = memory.size
+    index += size if index < 0
+    if 0 <= index < size
+      index
+    else
+      yield
+    end
+  end
+end
+
+struct Cpu
 end
