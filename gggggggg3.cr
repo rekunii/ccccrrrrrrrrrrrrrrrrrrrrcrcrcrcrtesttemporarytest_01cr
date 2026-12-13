@@ -1,3 +1,7 @@
+def bool2u8(val : Bool) : UInt8
+  val.to_unsafe.to_u8
+end
+
 struct Registers
   def initialize; end
 
@@ -21,4 +25,15 @@ struct Registers
   def {{name.id}}=(val_16 : UInt16) : Nil; @{{name.id}}=val_16; end
   {% end %}
 
+  {% for name, idx in ["z", "n", "c", "h"] %}
+  def flag_{{name.id}} : Bool
+    @f.bit(7-{{idx}}) == 1
+  end
+  def flag_{{name.id}}=(val : Bool) : Nil
+    @f.bit(7-{{idx}}) == bool2u8(val)
+  end
+  {% end %}
+end
+
+struct MemoryBus
 end
