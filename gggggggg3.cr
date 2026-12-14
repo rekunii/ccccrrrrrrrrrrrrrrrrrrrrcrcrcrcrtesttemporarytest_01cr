@@ -57,4 +57,42 @@ struct MemoryBus
 end
 
 struct Cpu
+  @reg = Registers.new
+  @bus = MemoryBus.new
+  def step
+    decode @bus.read(@reg.sp)
+    @reg.pc &+= 1
+  end
+  def decode(byte : UInt8) 
+    case byte
+    when 0x01
+      @reg.c = @bus.read(@reg.pc &+ 1)
+      @reg.b = @bus.read(@reg.pc &+ 2)
+      @reg.pc &+= 2
+      puts "ld (bc), n16"
+    when 0x02
+      @bus.write @reg.bc, @reg.a
+      puts "ld (bc), a"
+    when 0x03
+      @reg.bc &+= 1
+    when 0x04
+      @reg.b &+= 1
+    when 0x05
+      @reg.b &-= 1
+    when 0x06
+      @reg.b = @bus.read(@reg.pc &+ 1)
+      @reg.pc &+= 1
+      puts "ld b, n8"
+    when 0x07
+      @reg.a.rotate_left(1)
+      @reg.f = @reg.a & 1
+
+      puts ""
+    when 0x8
+      @bus.write(@bus.read(@reg.pc &+ 1), (@reg.sp >> 16).to_u8)
+      @bus.write(@bus.read(@reg.pc &+ 2), (@reg.sp & 0xFF).to_u8)
+      @reg.pc &+= 2
+      puts "ld a16, sp"
+    end
+  end
 end
