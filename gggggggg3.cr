@@ -35,7 +35,7 @@ struct Registers
 end
 
 struct MemoryBus
-  getter memory : Bytes = Bytes.new(0x20, 0xFF_u8)
+  getter memory : Bytes = Bytes.new(0x200, 0xFF_u8)
   def read(addr : UInt16) : UInt8
     check_index_out_of_bounds(addr) { raise IndexError.new }
     memory[addr]
@@ -61,7 +61,7 @@ struct Cpu
   @reg = Registers.new
   @bus = MemoryBus.new
   def step
-    decode @bus.read(@reg.sp)
+    decode @bus.read(@reg.pc)
     @reg.pc &+= 1
   end
   def decode(byte : UInt8) 
@@ -87,20 +87,22 @@ struct Cpu
       @reg.pc &+= 1
       puts "ld b, n8"
     when 0x07
-      @reg.a.rotate_left(1)
-      @reg.f = @reg.a & 1
+      @reg.f = 0
+      @reg.a = @reg.a.rotate_left(1)
+      @reg.flag_c = @reg.a == 1
       puts "rlca"
     when 0x8
-      @bus.write(@bus.read(@reg.pc &+ 1), (@reg.sp >> 16).to_u8)
-      @bus.write(@bus.read(@reg.pc &+ 2), (@reg.sp & 0xFF).to_u8)
+      addr : UInt16 = @bus.read(@reg.pc &+ 2).to_u16 << 8 | @bus.read(@reg.pc &+ 1)
+      @bus.write(addr&+1, (@reg.sp >> 8).to_u8)
+      @bus.write(addr, (@reg.sp & 0xFF).to_u8)
       @reg.pc &+= 2
       puts "ld a16, sp"
     when 0x09
+      @reg.flag_n = false
+      @reg.flag_h = (@reg.hl & 0xfff) &+ (@reg.bc & 0xfff) > 0xfff
+      @reg.flag_c = @reg.bc > UInt16::MAX - @reg.hl
       @reg.hl &+= @reg.bc
       puts "add hl, bc"
-      @reg.flag_n = false
-      # @reg.flag_h = @reg.hl == 0
-      # @reg.flag_c = @reg.hl == 0
     when 0x0A
       @reg.a = @bus.read(@reg.bc)
       puts "ld a, (bc)"
@@ -118,8 +120,9 @@ struct Cpu
       @reg.pc &+= 1
       puts "ld c"
     when 0x0F
-      @reg.f = @reg.a & 1
-      @reg.a.rotate_right(1)
+      @reg.f = 0
+      @reg.flag_c = @reg.a == 1
+      @reg.a = @reg.a.rotate_right(1)
       puts "rrca"
     when 0x10
       puts "stop"
@@ -134,19 +137,29 @@ struct Cpu
     when 0x13
       @reg.de &+= 1
       puts "inc de"
+    when 0x18
+      @reg.pc = @reg.pc&+@bus.read(@reg.pc &+ 1).to_i8!
+      puts "jr e8"
     end
   end
   
-  private def inc(target_p : Pointer(UInt8))
+  private def inc(target_p : Pointer(UInt8)) : Nil
     target_p.value &+= 1
     @reg.flag_z = target_p.value == 0
     @reg.flag_n = false
-    @reg.flag_h = target_p.value == 0x10
+    @reg.flag_h = target_p.value & 0x0F == 0
   end
-  private def dec(target_p : Pointer(UInt8))
+  private def dec(target_p : Pointer(UInt8)) : Nil
     target_p.value &-= 1
     @reg.flag_z = target_p.value == 0
     @reg.flag_n = true
-    @reg.flag_h = target_p.value == 0x0F
+    @reg.flag_h = target_p.value & 0x0F == 0x0F
+  end
+  private def add(target_p : Pointer(UInt8), source_p : Pointer(UInt8)) : Nil
+    @reg.flag_n = false
+    @reg.flag_h = (target_p.value&0xf) + (source_p.value&0xf) > 0xf
+    @reg.flag_c = source.value > UInt8::MAX - target_p.value
+    target_p.value &+= source_p.value
+    @reg.flag_z = target_p.value == 0
   end
 end
