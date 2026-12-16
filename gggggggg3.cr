@@ -2,14 +2,14 @@
 struct Registers
   def initialize; end
 
-  {% for name in %w(a f b c d e h l) %}
-  @{{ name.id }} : UInt8 = 0_u8
-  def {{name.id}}_p : Pointer(UInt8)
+  {% for name in %w(a f b c d e h l pc sp) %}
+  {% bits = (8*name.size).id %}
+  @{{ name.id }} : UInt{{bits}} = UInt{{bits}}.new(0)
+  @[AlwaysInline]
+  def {{name.id}}_p : Pointer(UInt{{bits}})
   pointerof(@{{name.id}})
   end
   {% end %}
-  @pc : UInt16 = 0_u16
-  @sp : UInt16 = 0_u16
 
   property a, b, c, d, e, h, l, f, pc, sp
   
@@ -60,6 +60,7 @@ end
 struct Cpu
   @reg = Registers.new
   @bus = MemoryBus.new
+  addr : UInt16
   def step
     decode @bus.read(@reg.pc)
     @reg.pc &+= 1
@@ -92,7 +93,7 @@ struct Cpu
       @reg.flag_c = @reg.a == 1
       puts "rlca"
     when 0x8
-      addr : UInt16 = @bus.read(@reg.pc &+ 2).to_u16 << 8 | @bus.read(@reg.pc &+ 1)
+      addr = @bus.read(@reg.pc &+ 2).to_u16 << 8 | @bus.read(@reg.pc &+ 1)
       @bus.write(addr&+1, (@reg.sp >> 8).to_u8)
       @bus.write(addr, (@reg.sp & 0xFF).to_u8)
       @reg.pc &+= 2
@@ -140,6 +141,23 @@ struct Cpu
     when 0x18
       @reg.pc = @reg.pc&+@bus.read(@reg.pc &+ 1).to_i8!
       puts "jr e8"
+    when 0x3E
+      @reg.a = @bus.read(@reg.pc &+ 1)
+      @reg.pc &+= 1
+      puts "ld a, n8"
+    when 0xEA
+      addr = @bus.read(@reg.pc &+ 2).to_u16 << 8 | @bus.read(@reg.pc &+ 1)
+      @bus.write(addr, @reg.a)
+      @reg.pc &+= 2
+      puts "ld a16, a"
+    when 0xC9
+      pop @reg.pc_p
+      puts "ret"
+    when 0xCD
+      push @reg.pc_p
+      addr = @bus.read(@reg.pc &+ 1).to_u16 << 8 | @bus.read(@reg.pc &+ 1)
+      @reg.pc = addr
+      puts "call a16"
     end
   end
   
@@ -161,5 +179,14 @@ struct Cpu
     @reg.flag_c = source.value > UInt8::MAX - target_p.value
     target_p.value &+= source_p.value
     @reg.flag_z = target_p.value == 0
+  end
+  private def push(source_p : Pointer(UInt16)) : Nil
+    @bus.write(@reg.sp &-= 1, source_p.value.to_u8!)
+    @bus.write(@reg.sp &-= 1, (source_p.value >> 16).to_u8!)
+  end
+  private def pop(source_p : Pointer(UInt16)) : Nil
+    addr = @bus.read(@reg.sp&+1).to_u16 << 8 | @bus.read(@reg.sp)
+    source_p.value = addr
+    @reg.sp &+= 2
   end
 end
