@@ -190,3 +190,16 @@ struct Cpu
     @reg.sp &+= 2
   end
 end
+
+def puts_(*objects)
+  objects.each do |obj|
+    if obj.class == UInt8
+      printf "0x%02X ", obj
+    elsif obj.class == UInt16
+      printf "0x%04X ", obj
+    else
+      print "#{obj} "
+    end
+  end
+  print "\n"
+end
