@@ -35,7 +35,7 @@ struct Registers
 end
 
 struct MemoryBus
-  getter memory : Bytes = Bytes.new(0x200, 0xFF_u8)
+  getter memory : Bytes = Bytes.new(0x10000, 0xFF_u8)
   def read(addr : UInt16) : UInt8
     check_index_out_of_bounds(addr) { raise IndexError.new }
     memory[addr]
@@ -61,11 +61,20 @@ struct Cpu
   @reg = Registers.new
   @bus = MemoryBus.new
   addr : UInt16
-  def step
+  @pc_overwrote : Bool = false
+  def step : Nil
     decode @bus.read(@reg.pc)
-    @reg.pc &+= 1
+    @reg.pc &+= 1 unless pc_overwrote?
   end
-  def decode(byte : UInt8) 
+  def pc_overwrote! : Nil
+    @pc_overwrote = true
+  end
+  def pc_overwrote? : Bool
+    pc_ow = @pc_overwrote
+    @pc_overwrote = false
+    pc_ow
+  end
+  def decode(byte : UInt8) : Nil
     case byte
     when 0x01
       @reg.c = @bus.read(@reg.pc &+ 1)
@@ -90,7 +99,7 @@ struct Cpu
     when 0x07
       @reg.f = 0
       @reg.a = @reg.a.rotate_left(1)
-      @reg.flag_c = @reg.a == 1
+      @reg.flag_c = @reg.a.bit(0) == 1
       puts "rlca"
     when 0x8
       addr = @bus.read(@reg.pc &+ 2).to_u16 << 8 | @bus.read(@reg.pc &+ 1)
@@ -122,15 +131,14 @@ struct Cpu
       puts "ld c"
     when 0x0F
       @reg.f = 0
-      @reg.flag_c = @reg.a == 1
+      @reg.flag_c = @reg.a.bit(0) == 1
       @reg.a = @reg.a.rotate_right(1)
       puts "rrca"
     when 0x10
       puts "stop"
     when 0x11
-      @reg.e = @bus.read(@reg.pc &+ 1)
-      @reg.d = @bus.read(@reg.pc &+ 2)
-      @reg.pc &+= 2
+      @reg.e = @bus.read(@reg.pc &+= 1)
+      @reg.d = @bus.read(@reg.pc &+= 1)
       puts "ld de, n16"
     when 0x12
       @bus.write @reg.de, @reg.a
@@ -139,7 +147,7 @@ struct Cpu
       @reg.de &+= 1
       puts "inc de"
     when 0x18
-      @reg.pc = @reg.pc&+@bus.read(@reg.pc &+ 1).to_i8!
+      @reg.pc &+= 1+@bus.read(@reg.pc &+ 1).to_i8!
       puts "jr e8"
     when 0x3E
       @reg.a = @bus.read(@reg.pc &+ 1)
@@ -154,9 +162,11 @@ struct Cpu
       pop @reg.pc_p
       puts "ret"
     when 0xCD
+      addr = @bus.read(@reg.pc &+ 2).to_u16 << 8 | @bus.read(@reg.pc &+ 1)
+      @reg.pc &+= 3
       push @reg.pc_p
-      addr = @bus.read(@reg.pc &+ 1).to_u16 << 8 | @bus.read(@reg.pc &+ 1)
       @reg.pc = addr
+      pc_overwrote!
       puts "call a16"
     end
   end
@@ -171,7 +181,7 @@ struct Cpu
     target_p.value &-= 1
     @reg.flag_z = target_p.value == 0
     @reg.flag_n = true
-    @reg.flag_h = target_p.value & 0x0F == 0x0F
+    @reg.flag_h = target_p.value.bits_set?(0x0f)
   end
   private def add(target_p : Pointer(UInt8), source_p : Pointer(UInt8)) : Nil
     @reg.flag_n = false
@@ -181,25 +191,26 @@ struct Cpu
     @reg.flag_z = target_p.value == 0
   end
   private def push(source_p : Pointer(UInt16)) : Nil
+    @bus.write(@reg.sp &-= 1, (source_p.value >> 8).to_u8!)
     @bus.write(@reg.sp &-= 1, source_p.value.to_u8!)
-    @bus.write(@reg.sp &-= 1, (source_p.value >> 16).to_u8!)
   end
   private def pop(source_p : Pointer(UInt16)) : Nil
     addr = @bus.read(@reg.sp&+1).to_u16 << 8 | @bus.read(@reg.sp)
     source_p.value = addr
+    pc_overwrote!
     @reg.sp &+= 2
   end
 end
 
-def puts_(*objects)
+def puts_(*objects, io : IO = STDOUT)
   objects.each do |obj|
-    if obj.class == UInt8
-      printf "0x%02X ", obj
-    elsif obj.class == UInt16
-      printf "0x%04X ", obj
+    if obj.is_a?(UInt8)
+      STDOUT <<  (sprintf "0x%02X ", obj)
+    elsif obj.is_a?(UInt16)
+      STDOUT <<  (sprintf "0x%04X ", obj)
     else
-      print "#{obj} "
+      STDOUT << "#{obj} "
     end
   end
-  print "\n"
+  STDOUT << "\n"
 end
